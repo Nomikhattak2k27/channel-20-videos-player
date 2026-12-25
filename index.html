@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Channel 20 Videos Player</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    background: #0f0f14; color: #f2f2f5; min-height: 100vh;
+  }
+  header {
+    padding: 22px 16px 14px; text-align: center;
+    background: linear-gradient(135deg, #1a0b2e, #3b0a1e);
+    border-bottom: 1px solid #2a2a35;
+  }
+  header h1 { font-size: 26px; letter-spacing: .3px; }
+  header h1 span { color: #ff3b5c; }
+  header p { color: #b9b9c6; margin-top: 6px; font-size: 14px; }
+  .bar {
+    max-width: 900px; margin: 18px auto 6px; padding: 0 14px;
+    display: flex; gap: 10px; flex-wrap: wrap;
+  }
+  .bar input {
+    flex: 1 1 260px; padding: 14px 16px; font-size: 16px;
+    border-radius: 12px; border: 1px solid #34343f;
+    background: #17171f; color: #fff; outline: none;
+  }
+  .bar input:focus { border-color: #ff3b5c; }
+  button {
+    padding: 14px 20px; font-size: 15px; font-weight: 700;
+    border: none; border-radius: 12px; cursor: pointer;
+    background: #26262f; color: #fff;
+  }
+  button:active { transform: scale(.98); }
+  #startBtn { background: #e62117; padding: 14px 34px; font-size: 17px; }
+  #startBtn:disabled { opacity: .55; cursor: wait; }
+  .controls {
+    max-width: 900px; margin: 10px auto 0; padding: 0 14px;
+    display: none; gap: 10px; flex-wrap: wrap; justify-content: center;
+  }
+  .controls button { background: #1e3a2f; }
+  .controls button.warn { background: #4a1520; }
+  #status {
+    max-width: 900px; margin: 14px auto 0; padding: 0 16px;
+    text-align: center; color: #cfcfda; font-size: 15px; min-height: 22px;
+  }
+  #status.error { color: #ff7b8f; }
+  #channelInfo {
+    display: none; align-items: center; gap: 12px; justify-content: center;
+    margin-top: 14px; padding: 0 16px;
+  }
+  #channelInfo img {
+    width: 52px; height: 52px; border-radius: 50%; object-fit: cover;
+    border: 2px solid #ff3b5c;
+  }
+  #channelInfo .name { font-size: 19px; font-weight: 800; text-align: left; }
+  #channelInfo .sub { color: #a9a9b8; font-size: 13px; text-align: left; }
+  #grid {
+    display: grid; gap: 14px; padding: 18px 14px 34px;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    max-width: 1600px; margin: 0 auto;
+  }
+  @media (max-width: 640px) {
+    #grid { grid-template-columns: 1fr; }
+    header h1 { font-size: 21px; }
+  }
+  .tile {
+    background: #17171f; border: 1px solid #26262f;
+    border-radius: 14px; overflow: hidden;
+  }
+  .tile .frame { position: relative; aspect-ratio: 16/9; background: #000; }
+  .tile iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .tile .meta { padding: 10px 12px 12px; }
+  .tile .title {
+    font-size: 14px; font-weight: 600; line-height: 1.35;
+    display: -webkit-box; -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical; overflow: hidden; min-height: 38px;
+  }
+  .tile .open {
+    display: inline-block; margin-top: 8px; font-size: 13px; font-weight: 700;
+    color: #ff8095; text-decoration: none;
+  }
+  .tile .num {
+    position: absolute; top: 8px; left: 8px; z-index: 2;
+    background: rgba(0,0,0,.72); color: #fff; font-size: 12px; font-weight: 800;
+    padding: 3px 9px; border-radius: 999px; pointer-events: none;
+  }
+  footer { text-align: center; color: #77778a; font-size: 12px; padding: 0 16px 26px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Channel <span>20 Videos</span> Player</h1>
+  <p>Channel ka link lagao — usi channel ki 20 random videos ek saath chalengi, koi doosra channel nahi.</p>
+</header>
+
+<div class="bar">
+  <input id="linkInput" type="text" inputmode="url" autocomplete="off"
+         placeholder="Channel ka link yahan lagao — misal: https://www.youtube.com/@channelname">
+  <button id="startBtn">▶ START</button>
+</div>
+
+<div class="controls" id="controls">
+  <button id="soundBtn">🔊 Awaz On Karo</button>
+  <button id="shuffleBtn">🔀 Nayi 20 Random</button>
+  <button id="stopBtn" class="warn">⏹ Sab Band Karo</button>
+</div>
+
+<div id="channelInfo">
+  <img id="chAvatar" alt="">
+  <div>
+    <div class="name" id="chName"></div>
+    <div class="sub" id="chSub"></div>
+  </div>
+</div>
+
+<div id="status"></div>
+<div id="grid"></div>
+<footer>Videos mute start hoti hain (browser ka rule hai) — awaz ke liye “Awaz On Karo” dabao.</footer>
+
+<script src="https://www.youtube.com/iframe_api"></script>
+<script>
+  var API = "https://channel-20-videos-api.tssbhai12.workers.dev/api/channel";
+  var API_KEY = "rZYGvmUkwvGEzRTNNUm7tPZq6viROX1c";
+
+  var input = document.getElementById("linkInput");
+  var startBtn = document.getElementById("startBtn");
+  var statusEl = document.getElementById("status");
+  var grid = document.getElementById("grid");
+  var controls = document.getElementById("controls");
+  var soundBtn = document.getElementById("soundBtn");
+  var stopBtn = document.getElementById("stopBtn");
+
+  var allVideos = [];     // channel ki saari mili hui videos
+  var pool = [];          // abhi na chali hui videos (khatam honay par badalne ke liye)
+  var players = [];       // {player, videoId, titleEl, openEl}
+  var soundOn = false;
+  var stopped = false;
+  var ytReady = false;
+  var pendingStart = null;
+
+  try { input.value = localStorage.getItem("ch20_last_link") || ""; } catch (e) {}
+
+  function setStatus(msg, isError) {
+    statusEl.textContent = msg || "";
+    statusEl.className = isError ? "error" : "";
+  }
+
+  function shuffle(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  window.onYouTubeIframeAPIReady = function () {
+    ytReady = true;
+    if (pendingStart) { var v = pendingStart; pendingStart = null; buildGrid(v); }
+  };
+
+  function buildGrid(videos) {
+    if (!ytReady) { pendingStart = videos; return; }
+    grid.innerHTML = "";
+    players = [];
+    stopped = false;
+    stopBtn.textContent = "⏹ Sab Band Karo";
+    videos.forEach(function (video, idx) {
+      var tile = document.createElement("div");
+      tile.className = "tile";
+      var frame = document.createElement("div");
+      frame.className = "frame";
+      var num = document.createElement("div");
+      num.className = "num";
+      num.textContent = (idx + 1) + " / " + videos.length;
+      var holder = document.createElement("div");
+      holder.id = "player-" + idx + "-" + Date.now();
+      frame.appendChild(num);
+      frame.appendChild(holder);
+      var meta = document.createElement("div");
+      meta.className = "meta";
+      var title = document.createElement("div");
+      title.className = "title";
+      title.textContent = video.title || "Video";
+      var open = document.createElement("a");
+      open.className = "open";
+      open.target = "_blank";
+      open.rel = "noopener";
+      open.href = "https://www.youtube.com/watch?v=" + video.id;
+      open.textContent = "YouTube par kholo ↗";
+      meta.appendChild(title);
+      meta.appendChild(open);
+      tile.appendChild(frame);
+      tile.appendChild(meta);
+      grid.appendChild(tile);
+
+      var slot = { player: null, videoId: video.id, titleEl: title, openEl: open };
+      players.push(slot);
+
+      // Thoda thoda waqfa de kar player banao taake page na atkay,
+      // lekin saari videos chal paren.
+      setTimeout(function () {
+        slot.player = new YT.Player(holder.id, {
+          videoId: video.id,
+          playerVars: {
+            autoplay: 1, mute: 1, playsinline: 1, rel: 0,
+            modestbranding: 1, origin: location.origin
+          },
+          events: {
+            onReady: function (e) {
+              if (soundOn) { e.target.unMute(); e.target.setVolume(80); }
+              else e.target.mute();
+              if (!stopped) e.target.playVideo();
+            },
+            onStateChange: function (e) {
+              if (e.data === YT.PlayerState.ENDED && !stopped) {
+                swapNext(slot);
+              }
+            }
+          }
+        });
+      }, idx * 180);
+    });
+    controls.style.display = "flex";
+  }
+
+  // Video khatam ho to usi channel ki nayi unused video lagao.
+  function swapNext(slot) {
+    if (!pool.length) {
+      // Pool khatam — wohi video dobara chalao, doosra channel kabhi nahi.
+      try { slot.player.seekTo(0); slot.player.playVideo(); } catch (e) {}
+      return;
+    }
+    var next = pool.pop();
+    slot.videoId = next.id;
+    slot.titleEl.textContent = next.title || "Video";
+    slot.openEl.href = "https://www.youtube.com/watch?v=" + next.id;
+    try {
+      slot.player.loadVideoById(next.id);
+      if (soundOn) { slot.player.unMute(); slot.player.setVolume(80); }
+      else slot.player.mute();
+    } catch (e) {}
+  }
+
+  function startWith(videos) {
+    var mixed = shuffle(videos);
+    var chosen = mixed.slice(0, 20);
+    pool = mixed.slice(20);
+    buildGrid(chosen);
+    return chosen.length;
+  }
+
+  async function start() {
+    var link = input.value.trim();
+    if (!link) {
+      setStatus("Pehle channel ka link lagao.", true);
+      input.focus();
+      return;
+    }
+    startBtn.disabled = true;
+    setStatus("Channel ki videos la raha hun…");
+    try {
+      var url = API + "?k=" + encodeURIComponent(API_KEY) +
+                "&url=" + encodeURIComponent(link);
+      var res = await fetch(url);
+      var data = await res.json();
+      if (!data.ok) throw new Error(data.error || "Videos nahi mili.");
+      allVideos = data.videos || [];
+      try { localStorage.setItem("ch20_last_link", link); } catch (e) {}
+
+      var info = document.getElementById("channelInfo");
+      document.getElementById("chName").textContent =
+        (data.channel && data.channel.name) || "Channel";
+      document.getElementById("chSub").textContent =
+        allVideos.length + " videos mili";
+      var av = document.getElementById("chAvatar");
+      if (data.channel && data.channel.avatar) {
+        av.src = data.channel.avatar; av.style.display = "";
+      } else av.style.display = "none";
+      info.style.display = "flex";
+
+      var n = startWith(allVideos);
+      if (n < 20)
+        setStatus("Is channel ki sirf " + n + " videos mili — saari chala di hain.");
+      else
+        setStatus(allVideos.length + " videos mili — un mein se 20 random ab chal rahi hain.");
+    } catch (err) {
+      setStatus(err.message || "Masla aa gaya. Dobara koshish karo.", true);
+    } finally {
+      startBtn.disabled = false;
+    }
+  }
+
+  startBtn.addEventListener("click", start);
+  input.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") start();
+  });
+
+  soundBtn.addEventListener("click", function () {
+    soundOn = !soundOn;
+    soundBtn.textContent = soundOn ? "🔇 Awaz Band Karo" : "🔊 Awaz On Karo";
+    players.forEach(function (s) {
+      if (!s.player) return;
+      try {
+        if (soundOn) { s.player.unMute(); s.player.setVolume(80); }
+        else s.player.mute();
+      } catch (e) {}
+    });
+  });
+
+  document.getElementById("shuffleBtn").addEventListener("click", function () {
+    if (!allVideos.length) return;
+    var n = startWith(allVideos);
+    setStatus("Nayi " + n + " random videos chala di hain — wohi channel.");
+  });
+
+  stopBtn.addEventListener("click", function () {
+    stopped = !stopped;
+    stopBtn.textContent = stopped ? "▶ Dobara Chalao" : "⏹ Sab Band Karo";
+    players.forEach(function (s) {
+      if (!s.player) return;
+      try {
+        if (stopped) s.player.pauseVideo();
+        else s.player.playVideo();
+      } catch (e) {}
+    });
+  });
+</script>
+</body>
+</html>
